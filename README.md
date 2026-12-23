@@ -39,16 +39,18 @@ pip install -r requirements.txt
 
 Inside the same terminal, run
 
-``` bash
-python ygo_downloader.py -f [Target folder] -a [Download attempts] -r [Number of retries]
+```bash
+python ygo_downloader.py -f [Target folder] -a [Download attempts] -r [Number of retries] -w [Workers] [-n]
 ```
 
-* `Target folder` is the **absolute path** of the folder to save all of those downloaded image, default is `C:\ProjectIgnis\pics`
-* `Download attempts` is the maximum number of attempt the script will try to download a single card image in case of failure, default is `3`
-* `Number of retries` is the maximum number of times the program will try to download card images that failed to download after all attempt, default is `3`
-* Any arguments (-f, -a, -r) can be omitted and the program will use a default value
-* If default is fine, you can simply run `python ygo_downloader.py` to download all cards image.
+* `-f`, `--target-folder`: The **absolute path** of the folder to save downloaded images (default: `C:\ProjectIgnis\pics`)
+* `-a`, `--download-attempts`: Maximum number of download attempts for a single card image in case of failure (default: `3`)
+* `-r`, `--retry`: Maximum number of retry rounds for card images that failed after all attempts (default: `3`)
+* `-n`, `--new-only`: Only download new card images that are not already present in the target folder
+* `-w`, `--workers`: Number of concurrent download worker threads, from `1` to `10` (default: `6`, calculated from YGOPRODeck's rate limit)
+* Any arguments can be omitted and the program will use their default values
+* If defaults are fine, simply run `python ygo_downloader.py` to download all card images, or `python ygo_downloader.py --new-only` to download only missing/new cards
 
-## Support
+## Credit
 
 * All card images are downloaded at no cost from [YGOPRODeck](https://ygoprodeck.com/card-database/), you can buy the [Premium subscription](https://ygoprodeck.com/premium/) to support them
