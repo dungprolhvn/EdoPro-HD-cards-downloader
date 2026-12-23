@@ -32,10 +32,12 @@ def main():
     while retry < RETRY and failure_images_id:
         print("-----------------------------------")
         print("Retrying to download failed images. Click Ctrl + C to stop")
+        retry_start = time.time()
         success, failure, failure_images_id = download_selected(IMAGES_SAVE_LOCATION, IMAGES_DOWNLOAD_ATTEMPTS, failure_images_id)
         with open('result.txt', 'w', encoding='utf-8') as f:
             f.writelines(f"{id} {name}\n" for id, name in failure_images_id)
-        print(f"RETRY #{retry + 1}:\nDownloaded {success} images in {total_time} minutes.\nFailed to download {failure} images.\nFailure card images id are stored to result.txt")
+        retry_time = (time.time() - retry_start) / 60
+        print(f"RETRY #{retry + 1}:\nDownloaded {success} images in {retry_time} minutes.\nFailed to download {failure} images.\nFailure card images id are stored to result.txt")
         retry += 1
 
     

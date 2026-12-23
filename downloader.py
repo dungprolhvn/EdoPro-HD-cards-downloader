@@ -6,6 +6,9 @@ import tempfile
 import time
 
 API_URL = 'https://db.ygoprodeck.com/api/v7/cardinfo.php'
+REQUEST_TIMEOUT = 30
+API_REQUEST_TIMEOUT = 60
+RETRY_BACKOFF_BASE = 1
 
 
 def check_valid_directory(images_save_location):
@@ -31,6 +34,36 @@ def check_valid_directory(images_save_location):
         raise
     
 
+def _get_retry_delay(attempt, error):
+    delay = RETRY_BACKOFF_BASE * (2 ** attempt)
+    if (
+        isinstance(error, requests.HTTPError)
+        and error.response is not None
+        and error.response.status_code == 429
+    ):
+        retry_after = error.response.headers.get('Retry-After')
+        if retry_after is not None:
+            try:
+                delay = max(delay, float(retry_after))
+            except ValueError:
+                pass
+    return delay
+
+
+def _fetch_card_data(attempts=3):
+    total_attempts = max(1, attempts)
+    for attempt in range(total_attempts):
+        try:
+            response = requests.get(API_URL, timeout=API_REQUEST_TIMEOUT)
+            response.raise_for_status()
+            return response.json()['data']
+        except Exception as e:
+            print(f"Error fetching card list from API (attempt {attempt + 1}/{total_attempts}): {e}")
+            if attempt == total_attempts - 1:
+                raise
+            time.sleep(_get_retry_delay(attempt, e))
+
+
 def download_all(images_save_location, attempts):
     """This function download all HD card images from YGOPRODeck and save it
     to the given directory
@@ -48,9 +81,7 @@ def download_all(images_save_location, attempts):
     """
     check_valid_directory(images_save_location)
         
-    response = requests.get(API_URL)
-    data = response.json()
-    all_cards = data['data']
+    all_cards = _fetch_card_data(attempts)
     success_count = 0
     failure_card_image_ids = []
     for card in all_cards:
@@ -60,7 +91,13 @@ def download_all(images_save_location, attempts):
             # three download attempts
             for attempt in range(attempts):
                 try:
-                    response = requests.get(url)
+                    response = requests.get(url, timeout=REQUEST_TIMEOUT)
+                    response.raise_for_status()
+                    content_type = response.headers.get('Content-Type', '')
+                    if content_type.lower().startswith(('text/', 'application/json')):
+                        raise ValueError(f"Unexpected Content-Type: {content_type}")
+                    if not response.content:
+                        raise ValueError("Empty image response")
                     destination = os.path.join(images_save_location, f'{id}.jpg')
                     with open(destination, 'wb') as img_f:
                         img_f.write(response.content)
@@ -74,6 +111,8 @@ def download_all(images_save_location, attempts):
                     print(e)
                     if attempt == attempts -  1:
                         failure_card_image_ids.append((id, card['name']))
+                    else:
+                        time.sleep(_get_retry_delay(attempt, e))
                         
     print("DONE!")
     return (success_count, len(failure_card_image_ids), failure_card_image_ids)
@@ -103,7 +142,13 @@ def download_selected(images_save_location, attempts, card_image_ids):
         url = f"https://images.ygoprodeck.com/images/cards/{id}.jpg"
         for attempt in range(attempts):
             try:
-                response = requests.get(url)
+                response = requests.get(url, timeout=REQUEST_TIMEOUT)
+                response.raise_for_status()
+                content_type = response.headers.get('Content-Type', '')
+                if content_type.lower().startswith(('text/', 'application/json')):
+                    raise ValueError(f"Unexpected Content-Type: {content_type}")
+                if not response.content:
+                    raise ValueError("Empty image response")
                 destination = os.path.join(images_save_location, f'{id}.jpg')
                 with open(destination, 'wb') as img_f:
                     img_f.write(response.content)
@@ -116,13 +161,18 @@ def download_selected(images_save_location, attempts, card_image_ids):
                 print(e)
                 if attempt == attempts - 1:
                     failure_card_image_ids.append((id, card_name))
+                else:
+                    time.sleep(_get_retry_delay(attempt, e))
 
     print("DONE!")
     return (success_count, len(failure_card_image_ids), failure_card_image_ids)
 
 
-def get_all_card_image_ids():
+def get_all_card_image_ids(attempts=3):
     """Fetch all card image IDs and their card names from the YGOPRODeck API.
+
+    Args:
+        attempts (int): Maximum number of attempts to fetch the card list from the API.
 
     Returns:
         dict: A dict mapping card image ID (str) to card name (str).
@@ -130,10 +180,9 @@ def get_all_card_image_ids():
     Authors:
         Nguyen Dinh Dung
     """
-    response = requests.get(API_URL)
-    data = response.json()
+    all_cards = _fetch_card_data(attempts)
     id_to_name = {}
-    for card in data['data']:
+    for card in all_cards:
         for image in card['card_images']:
             id_to_name[str(image['id'])] = card['name']
     return id_to_name
@@ -182,7 +231,7 @@ def download_new(images_save_location, attempts):
     check_valid_directory(images_save_location)
 
     print("Fetching card list from API...")
-    id_to_name = get_all_card_image_ids()
+    id_to_name = get_all_card_image_ids(attempts)
     existing_ids = get_existing_card_ids(images_save_location)
     new_ids = sorted(set(id_to_name.keys()) - existing_ids)
 
